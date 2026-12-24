@@ -1,0 +1,56 @@
+# BermudaTriangle v1.2.0
+# Зона - треугольник по вершинам [X, Z] вашей карты Earth24k
+world: world
+
+zone:
+  vertices:
+    - [-5346, -1155]   # Майами
+    - [-4319, -1629]   # Бермуды
+    - [-4427, -609]    # Пуэрто-Рико
+
+wave:
+  interval-seconds: 300    # раз в сколько секунд волна аномалий во время события
+  vanish-min: 1            # минимум пропадающих предметов
+  vanish-max: 2            # максимум пропадающих предметов
+  protect-armor: true      # броня и левая рука не пропадают
+  lightning-chance: 0.4    # шанс молнии рядом с игроком за волну
+  fog-seconds: 25          # длительность тумана вокруг игрока
+
+loot:
+  chests-per-wave: 2       # сундуков за волну
+  min-depth: 4             # минимум блоков воды над сундуком
+  items:                   # шанс 0..1 на каждый
+    HEART_OF_THE_SEA: 0.08
+    NAUTILUS_SHELL: 0.25
+    PRISMARINE_CRYSTALS: 0.30
+    TRIDENT: 0.04
+    DIAMOND: 0.20
+    EMERALD: 0.15
+    GOLD_INGOT: 0.25
+    IRON_INGOT: 0.30
+    TOTEM_OF_UNDYING: 0.03
+    EXPERIENCE_BOTTLE: 0.20
+    BOOK: 0.25
+    SADDLE: 0.05
+    NAME_TAG: 0.08
+    SPYGLASS: 0.05
+    COMPASS: 0.10
+    MAP: 0.15
+
+weekly:
+  enabled: true
+  timezone: "Europe/Moscow"   # расписание всегда в московском времени
+  time: "17:00"               # старт всегда в 17:00 по МСК
+  random-day: true            # каждый раз новый случайный день недели
+  # day: THURSDAY             # используется только если random-day: false
+  duration-minutes: 60
+  catchup-minutes: 120        # если сервер был выключен в момент старта - догнать в течение N минут
+  announcements:
+    - offset-minutes: 1440
+      message: "&8☠ &7Путешественник пропал в районе бермудского треугольника..."
+    - offset-minutes: 60
+      message: "&9Тучи сгущаются над бермудами"
+    - offset-minutes: 15
+      message: "&9Поднимается шторм в Бермудском треугольнике"
+    - offset-minutes: 5
+      message: "&cБоги просят вас избегать бермудского треугольника"
