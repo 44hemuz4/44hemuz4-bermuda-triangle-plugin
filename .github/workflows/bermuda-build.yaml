@@ -1,1 +1,526 @@
-
+name: BermudaTriangle 1.3.0 — LIVE Paper 26.3
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/bermuda-build.yaml'
+permissions:
+  contents: read
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.2.1'
+      - name: Подготовить копию BermudaTriangle 1.2.0 и применить исправления
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, is_zipfile
+          import os, difflib
+          repo=Path.cwd()
+          work=Path(os.environ['RUNNER_TEMP'])/'bermuda-project'
+          work.mkdir(exist_ok=False)
+          live=True
+          version='1.3.0'
+          print('BermudaTriangle',version)
+          base='src/main/java/com/example/bermuda/'
+          res='src/main/resources/'
+          files=['build.gradle','settings.gradle',res+'config.yml',res+'plugin.yml']+[base+f+'.java' for f in ('BermudaCommand','BermudaPlugin','RuNames','WaveManager','WeeklyScheduler','Zone')]
+          marker=base+'BermudaPlugin.java'
+          roots=[p.parent for p in repo.rglob('build.gradle') if (p.parent/marker).is_file()]
+          if len(roots)>1: raise SystemExit('Найдено несколько проектов BermudaTriangle. Оставьте одну версию.')
+          if roots:
+              root=roots[0]
+              print('Project:',root.relative_to(repo))
+              raw={}
+              for name in files:
+                  p=(root/name).resolve()
+                  if not p.is_relative_to(repo) or not p.is_file(): raise SystemExit('Не найден файл проекта: '+name)
+                  raw[name]=p.read_bytes()
+          else:
+              matches=[]
+              for archive in repo.rglob('*.zip'):
+                  if not archive.resolve().is_relative_to(repo) or not is_zipfile(archive): continue
+                  with ZipFile(archive) as z:
+                      for n in z.namelist():
+                          if n.endswith(marker) and '__MACOSX/' not in n:
+                              prefix=n[:-len(marker)]
+                              if all(prefix+k in z.namelist() for k in files): matches.append((archive,prefix))
+              if len(matches)!=1: raise SystemExit('Нужны исходники BermudaTriangle 1.2.0 с build.gradle и src или один ZIP с ними. Один TXT не подходит.')
+              archive,prefix=matches[0]
+              print('Archive:',archive.name)
+              with ZipFile(archive) as z:
+                  if any(z.getinfo(prefix+k).file_size>2_000_000 for k in files): raise SystemExit('Слишком большой файл в ZIP')
+                  raw={k:z.read(prefix+k) for k in files}
+          src={k:b.decode('utf-8-sig').replace('\r\n','\n') for k,b in raw.items()}
+          original=src.copy()
+          def edit(file,old,new):
+              if src[file].count(old)!=1: raise SystemExit('Исходники отличаются от BermudaTriangle 1.2.0: '+file+' — '+old[:80])
+              src[file]=src[file].replace(old,new)
+          def section(file,a,b,replacement):
+              text=src[file]
+              start=text.index(a); end=text.index(b,start+len(a))
+              edit(file,text[start:end],replacement+'\n\n')
+          edit('build.gradle','paper-api:1.21.4-R0.1-SNAPSHOT','paper-api:26.3.build.+')
+          edit('build.gradle','JavaLanguageVersion.of(21)','JavaLanguageVersion.of(25)')
+          edit('build.gradle',"version = '1.2.0'",f"version = '{version}'")
+          edit('build.gradle',"archiveBaseName = 'BermudaTriangle'","archiveBaseName.set('BermudaTriangle')")
+          edit(res+'plugin.yml','version: 1.2.0','version: '+version)
+          edit(res+'config.yml','# BermudaTriangle v1.2.0','# BermudaTriangle v'+version)
+          edit(res+'config.yml','  protect-armor: true      # броня и левая рука не пропадают','  # Броня, вторая рука, шалкеры, мешки и предметы с метаданными защищены всегда.')
+          zone=base+'Zone.java'; main=base+'BermudaPlugin.java'; wave=base+'WaveManager.java'
+          sched=base+'WeeklyScheduler.java'; cmd=base+'BermudaCommand.java'
+          edit(zone,'cfg.getMapList("zone.vertices")','cfg.getList("zone.vertices", List.of())')
+          edit(zone,'        return new Zone(vs);','''        if (list.size()!=3 || vs.size()!=3) throw new IllegalArgumentException("zone.vertices: нужны три пары [X, Z]");
+                  double[] a=vs.get(0), b=vs.get(1), c=vs.get(2);
+                  double area2=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+                  if (!Double.isFinite(area2) || Math.abs(area2)<1e-8) throw new IllegalArgumentException("Некорректные вершины треугольника");
+                  return new Zone(vs);''')
+          edit(zone,'pair.size() >= 2','pair.size() == 2')
+          edit(main,'    private Zone zone;', '    public static final boolean TEST = '+str(not live).lower()+';\n    private Zone zone;')
+          edit(main,'BermudaTriangle v1.2.0','BermudaTriangle v'+version)
+          edit(main,'    public Zone getZone()', '''    public void reloadBermuda() {
+                  if (waveManager.isSessionActive()) throw new IllegalStateException("Сначала завершите ивент: /bermuda stop");
+                  var fresh = new org.bukkit.configuration.file.YamlConfiguration();
+                  try {
+                      fresh.load(new java.io.File(getDataFolder(), "config.yml"));
+                      Zone.fromConfig(fresh);
+                      java.time.ZoneId.of(fresh.getString("weekly.timezone", "Europe/Moscow"));
+                      java.time.LocalTime.parse(fresh.getString("weekly.time", "17:00"));
+                  } catch (Exception e) { throw new IllegalArgumentException("Проверьте config.yml: "+e.getMessage()); }
+                  weeklyScheduler.shutdown();
+                  waveManager.shutdown();
+                  reloadConfig();
+                  zone = Zone.fromConfig(getConfig());
+                  waveManager = new WaveManager(this, zone);
+                  weeklyScheduler = new WeeklyScheduler(this);
+              }
+          
+              public Zone getZone()''')
+          edit(cmd,'            case "info" -> {','''            case "info" -> {
+                          String worldName=plugin.getConfig().getString("world", "world");
+                          sender.sendMessage((BermudaPlugin.TEST ? "§eТЕСТ" : "§cБОЕВОЙ") + " §7| Мир: " + worldName + (Bukkit.getWorld(worldName)==null ? " §cне загружен" : " §aзагружен"));
+                          if (sender instanceof org.bukkit.entity.Player p) {
+                              var l=p.getLocation();
+                              boolean inside=p.getWorld().getName().equals(worldName) && plugin.getZone().contains(l.getX(),l.getZ());
+                              sender.sendMessage(inside ? "§bВы внутри треугольника" : "§7Вы вне треугольника");
+                          }''')
+          edit(cmd,'sb.append("(int) Math.round(").append(v[0]).append(", ").append(v[1])','sb.append("(").append(Math.round(v[0])).append(", ").append(Math.round(v[1]))')
+          edit(cmd,'sb.toString().replace("(int) Math.round(", "(")','sb.toString()')
+          edit(cmd,'            case "start" -> {','''            case "stop" -> {
+                          if (plugin.getWaveManager().isSessionActive()) plugin.getWaveManager().endSession();
+                          else sender.sendMessage("§7Сейчас нет активного ивента.");
+                      }
+                      case "start", "force" -> {
+                          if (plugin.getWaveManager().isSessionActive()) { sender.sendMessage("§eИвент уже идёт."); return true; }
+                          if (Bukkit.getWorld(plugin.getConfig().getString("world","world"))==null) { sender.sendMessage("§cМир не загружен. Проверьте world в config.yml."); return true; }
+                          if (args[0].equalsIgnoreCase("force")) {
+                              if (BermudaPlugin.TEST) { sender.sendMessage("§eВ тестовой версии используйте /bermuda start"); return true; }
+                              plugin.getWeeklyScheduler().forceRun();
+                              sender.sendMessage("§aИвент запущен, расписание сдвинуто на следующую неделю.");
+                              return true;
+                          }''')
+          section(cmd,'            case "force" -> {','            case "chest" -> {','')
+          edit(cmd,'                    plugin.getWaveManager().spawnLootChests(w);\n                    sender.sendMessage("§aСундуки расставлены (если чанки загружены).");','''                    if (BermudaPlugin.TEST) sender.sendMessage("§eВ тестовой версии сундуки отключены.");
+                              else sender.sendMessage("§aУстановлено сундуков: "+plugin.getWaveManager().spawnLootChests(w));''')
+          edit(cmd,'                plugin.reloadConfig();\n                sender.sendMessage("§aКонфиг перезагружен.");','''                try { plugin.reloadBermuda(); sender.sendMessage("§aНастройки обновлены. Сохранённая дата следующего запуска не пересчитывается."); }
+                          catch (RuntimeException e) { sender.sendMessage("§c"+e.getMessage()); }''')
+          edit(cmd,'"start", "force", "chest", "reload"','"start", "stop", "force", "chest", "reload"')
+          edit(cmd,'            sender.sendMessage("§9/bermuda force','            sender.sendMessage("§9/bermuda stop §7- остановить ивент");\n            sender.sendMessage("§9/bermuda force')
+          edit(res+'plugin.yml','next|start|force','next|start|stop|force')
+          edit(wave,'    private boolean sessionActive = false;','    private boolean sessionActive = false;\n    private long sessionId;')
+          edit(wave,'        sessionActive = true;', '        sessionActive = true;\n        sessionId++;')
+          edit(wave,'            runAnomalies(p);','''            if (p.isDead() || p.getGameMode()==org.bukkit.GameMode.SPECTATOR) continue;
+                      runAnomalies(p);''')
+          edit(wave,'        p.addPotionEffect(new PotionEffect(effectType, 20 * 15, 0));','        if (!BermudaPlugin.TEST) p.addPotionEffect(new PotionEffect(effectType, 20 * 15, 0));')
+          edit(wave,'            p.damage(2.0);','            if (!BermudaPlugin.TEST && p.getGameMode()!=org.bukkit.GameMode.CREATIVE) p.damage(2.0);')
+          edit(wave,'        int min = plugin.getConfig().getInt("wave.vanish-min", 1);','''        if (p.getGameMode()==org.bukkit.GameMode.CREATIVE || p.isDead()) return;
+                  int min = Math.clamp(plugin.getConfig().getInt("wave.vanish-min", 1), 0, 36);''')
+          edit(wave,'int max = plugin.getConfig().getInt("wave.vanish-max", 2);','int max = Math.clamp(plugin.getConfig().getInt("wave.vanish-max", 2), min, 36);')
+          edit(wave,'            if (it != null && !it.getType().isAir()) slots.add(i);','''            if (it==null || it.getType().isAir() || it.hasItemMeta()) continue;
+                      String type=it.getType().name();
+                      if (type.endsWith("SHULKER_BOX") || type.endsWith("BUNDLE")) continue;
+                      slots.add(i);''')
+          edit(wave,'            lost.merge(name, it.getAmount(), Integer::sum);\n            inv.setItem(slot, null);','''            lost.merge(name, 1, Integer::sum);
+                      if (!BermudaPlugin.TEST) {
+                          if (it.getAmount()==1) inv.setItem(slot,null);
+                          else {
+                              ItemStack rest=it.clone();
+                              rest.setAmount(it.getAmount()-1);
+                              inv.setItem(slot,rest);
+                          }
+                      }''')
+          edit(wave,'        p.sendMessage("§8☠ §fТуман забрал ваше имущество: §e" + sb);','''        if (BermudaPlugin.TEST) { p.sendMessage("§e[ТЕСТ] Туман забрал бы: "+sb+". Вещи сохранены."); return; }
+                  p.sendMessage("§8☠ §fТуман забрал ваше имущество: §e" + sb);''')
+          edit(wave,' + lost.size());',' + lost.values().stream().mapToInt(Integer::intValue).sum());')
+          edit(wave,'        new BukkitRunnable() {','        final long id=sessionId;\n        final World initialWorld=p.getWorld();\n        new BukkitRunnable() {')
+          edit(wave,'if (!p.isOnline())','if (!sessionActive || id!=sessionId || !p.isOnline() || p.getWorld()!=initialWorld || p.isDead())')
+          src[wave]=src[wave].replace('p.getWorld().spawnParticle(', 'p.spawnParticle(')
+          section(wave,'    public void spawnLootChests(World w)', '    private void fillChest(','''    public int spawnLootChests(World w) {
+                  if (BermudaPlugin.TEST) return 0;
+                  int target=Math.clamp(plugin.getConfig().getInt("loot.chests-per-wave",2),0,20);
+                  int minDepth=Math.max(1,plugin.getConfig().getInt("loot.min-depth",4));
+                  List<double[]> v=zone.getVertices();
+                  int placed=0;
+                  for (int trial=0;trial<target*40 && placed<target;trial++) {
+                      double[] pt=randomPointInTriangle(v);
+                      int x=(int)Math.floor(pt[0]), z=(int)Math.floor(pt[1]);
+                      if (!zone.contains(x+0.5,z+0.5) || !w.isChunkLoaded(x>>4,z>>4)) continue;
+                      if ((x&15)==0 || (x&15)==15 || (z&15)==0 || (z&15)==15) continue;
+                      int top=w.getHighestBlockYAt(x,z), y=top;
+                      while (y>w.getMinHeight() && w.getBlockAt(x,y,z).getType()==Material.WATER) y--;
+                      if (y<=w.getMinHeight() || top-y-1<minDepth) continue;
+                      Material floor=w.getBlockAt(x,y,z).getType();
+                      if (floor!=Material.SAND && floor!=Material.GRAVEL && floor!=Material.STONE && floor!=Material.DIRT && floor!=Material.CLAY && floor!=Material.DEEPSLATE) continue;
+                      Block b=w.getBlockAt(x,y+1,z);
+                      if (b.getType()!=Material.WATER || !w.getWorldBorder().isInside(b.getLocation())) continue;
+                      if (b.getRelative(1,0,0).getType()==Material.CHEST || b.getRelative(-1,0,0).getType()==Material.CHEST || b.getRelative(0,0,1).getType()==Material.CHEST || b.getRelative(0,0,-1).getType()==Material.CHEST) continue;
+                      var data=Material.CHEST.createBlockData();
+                      if (data instanceof org.bukkit.block.data.Waterlogged water) water.setWaterlogged(true);
+                      b.setBlockData(data,false);
+                      if (b.getState() instanceof Chest chest) {
+                          fillChest(chest.getBlockInventory());
+                          placed++;
+                      }
+                  }
+                  return placed;
+              }''')
+          edit(wave,'                if (m == null) continue;', '                if (m == null || !m.isItem() || m.isAir() || inv.firstEmpty()<0) continue;')
+          edit(sched,'    private static final Path STATE_FILE = Path.of("plugins", "BermudaTriangle", "schedule.properties");','    private final Path STATE_FILE;')
+          edit(sched,'        this.plugin = plugin;','        this.plugin = plugin;\n        STATE_FILE=plugin.getDataFolder().toPath().resolve("schedule.properties");')
+          section(sched,'        reloadAnnouncements();','    public void reloadAnnouncements()', '''        if (BermudaPlugin.TEST || !plugin.getConfig().getBoolean("weekly.enabled",true)) return;
+                  reloadAnnouncements();
+                  loadState();
+                  if (nextRun==null || isMissed(nextRun)) scheduleNextFrom(Instant.now());
+                  task=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,40L,20L);
+              }''')
+          edit(sched,'        scheduleNextFrom(Instant.now());\n    }\n\n    /** Ручной запуск','''        if (!plugin.getConfig().getBoolean("weekly.enabled",true)) return;
+                  ZonedDateTime monday = ZonedDateTime.now(zoneId()).toLocalDate()
+                      .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY)).atStartOfDay(zoneId());
+                  scheduleNextFrom(monday.toInstant().minusNanos(1));
+              }
+          
+              /** Ручной запуск''')
+          section(sched,'        // Оповещения:', '    private void startEvent()', '''        if (!now.isBefore(nextRun)) {
+                      if (isMissed(nextRun)) scheduleNextFrom(now);
+                      else startEvent();
+                      return;
+                  }
+                  boolean changed=false;
+                  int latest=-1;
+                  for (int i=0;i<announcements.size();i++) {
+                      if (announced[i]) continue;
+                      Instant at=nextRun.minusSeconds(announcements.get(i).offsetMinutes()*60L);
+                      if (now.isBefore(at)) continue;
+                      announced[i]=true;
+                      changed=true;
+                      if (now.isBefore(at.plusSeconds(60))) latest=i;
+                  }
+                  if (changed) saveState();
+                  if (latest>=0) Bukkit.broadcastMessage(color(announcements.get(latest).message()));
+              }''')
+          edit(sched,'                props.load(in);','''                props.load(in);
+                          for (int i=0;i<announced.length;i++) announced[i]=Boolean.parseBoolean(props.getProperty("sent."+announcements.get(i).offsetMinutes(),"false"));''')
+          edit(sched,'            if (nextRun != null) props.setProperty','''            for (int i=0;i<announced.length;i++) if (announced[i]) props.setProperty("sent."+announcements.get(i).offsetMinutes(),"true");
+                      if (nextRun != null) props.setProperty''')
+          edit(main, '    private WaveManager waveManager;', '''    private EventEffects effects;
+              EventEffects effects() { return effects; }
+              private WaveManager waveManager;''')
+          edit(main,'        saveDefaultConfig();','''        saveDefaultConfig();
+                  effects=new EventEffects(this);
+                  getServer().getPluginManager().registerEvents(effects,this);
+                  effects.scanLoaded();''')
+          edit(main,'        if (weeklyScheduler != null) weeklyScheduler.shutdown();','''        if (weeklyScheduler != null) weeklyScheduler.shutdown();
+                  if (effects != null) effects.finish();''')
+          edit(wave,'        sessionId++;','''        sessionId++;
+                  plugin.effects().start(zone);''')
+          edit(wave,'        sessionActive = false;\n        if (waveTask != null) {','''        sessionActive = false;
+                  plugin.effects().finish();
+                  if (waveTask != null) {''')
+          edit(wave,'        if (sessionActive) return;', '''        if (sessionActive) return;
+                  if (Bukkit.getWorld(plugin.getConfig().getString("world","world"))==null) {
+                      plugin.getLogger().warning("Ивент не запущен: мир из config.yml не загружен.");
+                      return;
+                  }''')
+          edit(wave,'        if (BermudaPlugin.TEST) return 0;', '        if (!sessionActive || !plugin.effects().active()) return 0;')
+          edit(wave,'int top=w.getHighestBlockYAt(x,z), y=top;', 'int top=w.getHighestBlockYAt(x,z,org.bukkit.HeightMap.WORLD_SURFACE), y=top;')
+          edit(wave,'fillChest(chest.getBlockInventory());','''if (!plugin.effects().mark(chest)) {
+                              b.setType(Material.WATER,false);
+                              continue;
+                          }
+                          fillChest(chest.getBlockInventory());''')
+          edit(wave,'                placed++;','''                placed++;
+                      } else if (b.getType()==Material.CHEST) {
+                          b.setType(Material.WATER,false);''')
+          edit(wave,'            if (type.endsWith("SHULKER_BOX")', '            if (it.getType()==Material.COMPASS || it.getType()==Material.RECOVERY_COMPASS) continue;\n            if (type.endsWith("SHULKER_BOX")')
+          edit(cmd,'            case "chest" -> {','''            case "chest" -> {
+                          if (!plugin.getWaveManager().isSessionActive()) {
+                              sender.sendMessage("§eСундуки можно создать только во время ивента."); return true;
+                          }''')
+          edit(wave,'§9Туман над Бермудами рассеялся. Треугольник затих до следующего раза...', '§9Туман рассеялся. Временные сундуки исчезли, компасы снова работают.')
+          src[res+'config.yml']+='''
+          # Обычный компас: случайная цель только в зоне, только во время ивента.
+          compass:
+            enabled: true
+            interval-ticks: 8  # 8 тиков = 0,4 секунды при 20 TPS; допустимо 4..40
+          '''
+          src[base+'EventEffects.java']='''package com.example.bermuda;
+          
+          import org.bukkit.Bukkit;
+          import org.bukkit.Chunk;
+          import org.bukkit.GameMode;
+          import org.bukkit.Location;
+          import org.bukkit.Material;
+          import org.bukkit.NamespacedKey;
+          import org.bukkit.World;
+          import org.bukkit.block.Block;
+          import org.bukkit.block.Chest;
+          import org.bukkit.entity.Player;
+          import org.bukkit.event.EventHandler;
+          import org.bukkit.event.EventPriority;
+          import org.bukkit.event.Listener;
+          import org.bukkit.event.block.BlockBreakEvent;
+          import org.bukkit.event.block.BlockExplodeEvent;
+          import org.bukkit.event.block.BlockPlaceEvent;
+          import org.bukkit.event.entity.EntityExplodeEvent;
+          import org.bukkit.event.inventory.InventoryAction;
+          import org.bukkit.event.inventory.InventoryClickEvent;
+          import org.bukkit.event.inventory.InventoryDragEvent;
+          import org.bukkit.event.inventory.InventoryMoveItemEvent;
+          import org.bukkit.event.inventory.InventoryOpenEvent;
+          import org.bukkit.event.player.PlayerChangedWorldEvent;
+          import org.bukkit.event.player.PlayerQuitEvent;
+          import org.bukkit.event.world.ChunkLoadEvent;
+          import org.bukkit.event.world.ChunkUnloadEvent;
+          import org.bukkit.inventory.Inventory;
+          import org.bukkit.persistence.PersistentDataType;
+          import org.bukkit.scheduler.BukkitTask;
+          import java.util.ArrayList;
+          import java.util.HashMap;
+          import java.util.HashSet;
+          import java.util.Map;
+          import java.util.Set;
+          import java.util.UUID;
+          import java.util.concurrent.ThreadLocalRandom;
+          
+          final class EventEffects implements Listener {
+              private final BermudaPlugin plugin;
+              private final NamespacedKey tag, index;
+              private record Cell(UUID world, int x, int z) {}
+              private final Set<Cell> loaded=new HashSet<>();
+              private final Map<UUID,Location> targets=new HashMap<>();
+              private UUID session;
+              private BukkitTask timer;
+          
+              EventEffects(BermudaPlugin plugin) {
+                  this.plugin=plugin;
+                  tag=new NamespacedKey(plugin,"temporary_loot_v1");
+                  index=new NamespacedKey(plugin,"loot_positions_v1");
+              }
+              boolean active() { return session!=null; }
+              void start(Zone zone) {
+                  session=UUID.randomUUID();
+                  if (!plugin.getConfig().getBoolean("compass.enabled",true)) return;
+                  int period=Math.clamp(plugin.getConfig().getInt("compass.interval-ticks",8),4,40);
+                  String name=plugin.getConfig().getString("world","world");
+                  timer=Bukkit.getScheduler().runTaskTimer(plugin,()->{
+                      World w=Bukkit.getWorld(name);
+                      for (Player p:Bukkit.getOnlinePlayers()) {
+                          Location here=p.getLocation();
+                          if (w==null || p.getWorld()!=w || p.isDead() || p.getGameMode()==GameMode.SPECTATOR || !zone.contains(here.getX(),here.getZ())) {
+                              restore(p); continue;
+                          }
+                          if (!targets.containsKey(p.getUniqueId())) {
+                              Location prior=p.getCompassTarget();
+                              targets.put(p.getUniqueId(),prior==null ? w.getSpawnLocation() : prior.clone());
+                          }
+                          double angle=ThreadLocalRandom.current().nextDouble(Math.PI*2.0);
+                          p.setCompassTarget(here.add(256*Math.cos(angle),0,256*Math.sin(angle)));
+                      }
+                  },1L,period);
+              }
+              private void restore(Player p) {
+                  Location before=targets.remove(p.getUniqueId());
+                  if (before==null) return;
+                  try {
+                      if (!before.isWorldLoaded() || before.getWorld()!=p.getWorld()) before=p.getWorld().getSpawnLocation();
+                      p.setCompassTarget(before);
+                  } catch (RuntimeException ex) {
+                      plugin.getLogger().warning("Не удалось восстановить компас "+p.getName()+": "+ex.getMessage());
+                  }
+              }
+              @EventHandler public void quit(PlayerQuitEvent e) { restore(e.getPlayer()); }
+              @EventHandler public void changed(PlayerChangedWorldEvent e) { restore(e.getPlayer()); }
+              void finish() {
+                  session=null;
+                  if (timer!=null) { timer.cancel(); timer=null; }
+                  for (UUID id:new ArrayList<>(targets.keySet())) {
+                      Player player=Bukkit.getPlayer(id);
+                      if (player!=null) restore(player);
+                  }
+                  targets.clear();
+                  for (Cell cell:new HashSet<>(loaded)) {
+                      World w=Bukkit.getWorld(cell.world());
+                      if (w!=null && w.isChunkLoaded(cell.x(),cell.z())) clean(w.getChunkAt(cell.x(),cell.z()));
+                  }
+              }
+          
+              private Cell key(Chunk c) { return new Cell(c.getWorld().getUID(),c.getX(),c.getZ()); }
+              private String stamp(Block b,UUID id) {
+                  return id+":"+b.getWorld().getUID()+":"+b.getX()+":"+b.getY()+":"+b.getZ();
+              }
+              boolean mark(Chest chest) {
+                  if (session==null) return false;
+                  Block b=chest.getBlock();
+                  Chunk c=b.getChunk();
+                  String value=stamp(b,session);
+                  chest.getPersistentDataContainer().set(tag,PersistentDataType.STRING,value);
+                  if (!chest.update(false,false)) return false;
+                  var data=c.getPersistentDataContainer();
+                  String old=data.getOrDefault(index,PersistentDataType.STRING,"");
+                  data.set(index,PersistentDataType.STRING,old.isEmpty()? value : old+";"+value);
+                  loaded.add(key(c));
+                  return true;
+              }
+              void scanLoaded() {
+                  for (World w:Bukkit.getWorlds()) for (Chunk c:w.getLoadedChunks()) {
+                      if (c.getPersistentDataContainer().has(index,PersistentDataType.STRING)) clean(c);
+                  }
+              }
+              @EventHandler public void onLoad(ChunkLoadEvent e) {
+                  Chunk c=e.getChunk();
+                  if (!c.getPersistentDataContainer().has(index,PersistentDataType.STRING)) return;
+                  loaded.add(key(c));
+                  Bukkit.getScheduler().runTask(plugin,()->{
+                      if (c.isLoaded()) clean(c);
+                  });
+              }
+              @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+              public void unload(ChunkUnloadEvent e) { loaded.remove(key(e.getChunk())); }
+              private void clean(Chunk c) {
+                  var data=c.getPersistentDataContainer();
+                  String content=data.get(index,PersistentDataType.STRING);
+                  if (content==null) { loaded.remove(key(c)); return; }
+                  ArrayList<String> keep=new ArrayList<>();
+                  for (String value:content.split(";")) {
+                      try {
+                          String[] parts=value.split(":");
+                          if (parts.length!=5) continue;
+                          UUID id=UUID.fromString(parts[0]);
+                          int x=Integer.parseInt(parts[2]), y=Integer.parseInt(parts[3]), z=Integer.parseInt(parts[4]);
+                          if (x>>4!=c.getX() || z>>4!=c.getZ() || y<c.getWorld().getMinHeight() || y>=c.getWorld().getMaxHeight()) continue;
+                          Block b=c.getBlock(x&15,y,z&15);
+                          if (!value.equals(stamp(b,id)) || b.getType()!=Material.CHEST || !(b.getState() instanceof Chest chest)) continue;
+                          if (!value.equals(chest.getPersistentDataContainer().get(tag,PersistentDataType.STRING))) continue;
+                          if (id.equals(session)) { keep.add(value); continue; }
+                          Inventory inv=chest.getBlockInventory();
+                          for (var viewer:new ArrayList<>(inv.getViewers())) viewer.closeInventory();
+                          if (!(b.getState() instanceof Chest current) || !value.equals(current.getPersistentDataContainer().get(tag,PersistentDataType.STRING))) continue;
+                          current.getBlockInventory().clear();
+                          b.setType(Material.WATER,false);
+                      } catch (RuntimeException ex) {
+                          keep.add(value);
+                          plugin.getLogger().warning("Не удалось убрать сундук "+value+": "+ex.getMessage());
+                      }
+                  }
+                  if (keep.isEmpty()) { data.remove(index); loaded.remove(key(c)); }
+                  else { data.set(index,PersistentDataType.STRING,String.join(";",keep)); loaded.add(key(c)); }
+              }
+          
+              private boolean marked(Block b) {
+                  return b.getType()==Material.CHEST && b.getState() instanceof Chest chest &&
+                      chest.getPersistentDataContainer().has(tag,PersistentDataType.STRING);
+              }
+              private boolean special(Inventory inv) {
+                  return inv.getType()==org.bukkit.event.inventory.InventoryType.CHEST && inv.getHolder() instanceof Chest chest &&
+                      chest.getPersistentDataContainer().has(tag,PersistentDataType.STRING);
+              }
+              @EventHandler(ignoreCancelled=true) public void broken(BlockBreakEvent e) {
+                  if (marked(e.getBlock())) e.setCancelled(true);
+              }
+              @EventHandler(ignoreCancelled=true) public void placed(BlockPlaceEvent e) {
+                  Block b=e.getBlockPlaced();
+                  if (b.getType()!=Material.CHEST) return;
+                  if (marked(b.getRelative(1,0,0)) || marked(b.getRelative(-1,0,0)) || marked(b.getRelative(0,0,1)) || marked(b.getRelative(0,0,-1))) e.setCancelled(true);
+              }
+              @EventHandler(ignoreCancelled=true) public void blast(EntityExplodeEvent e) { e.blockList().removeIf(this::marked); }
+              @EventHandler(ignoreCancelled=true) public void blastBlock(BlockExplodeEvent e) { e.blockList().removeIf(this::marked); }
+              @EventHandler(ignoreCancelled=true) public void transfer(InventoryMoveItemEvent e) {
+                  if (!loaded.isEmpty() && (special(e.getDestination()) || special(e.getSource()))) e.setCancelled(true);
+              }
+              @EventHandler(ignoreCancelled=true) public void open(InventoryOpenEvent e) {
+                  Inventory inv=e.getInventory();
+                  if (!special(inv)) return;
+                  if (!(inv.getHolder() instanceof Chest chest) || session==null || !stamp(chest.getBlock(),session).equals(chest.getPersistentDataContainer().get(tag,PersistentDataType.STRING))) {
+                      e.setCancelled(true); return;
+                  }
+                  e.getPlayer().sendMessage("§bВременный сундук. Забери добычу до конца ивента. Класть вещи сюда нельзя.");
+              }
+              @EventHandler(ignoreCancelled=true) public void click(InventoryClickEvent e) {
+                  Inventory top=e.getView().getTopInventory();
+                  if (!special(top)) return;
+                  InventoryAction action=e.getAction();
+                  if (e.getRawSlot()>=0 && e.getRawSlot()<top.getSize()) {
+                      switch (action) {
+                          case PICKUP_ALL, PICKUP_SOME, PICKUP_HALF, PICKUP_ONE, MOVE_TO_OTHER_INVENTORY, DROP_ALL_SLOT, DROP_ONE_SLOT -> { }
+                          default -> e.setCancelled(true);
+                      }
+                  } else if (e.isShiftClick() || action==InventoryAction.MOVE_TO_OTHER_INVENTORY || action==InventoryAction.UNKNOWN) e.setCancelled(true);
+              }
+              @EventHandler(ignoreCancelled=true) public void drag(InventoryDragEvent e) {
+                  Inventory top=e.getView().getTopInventory();
+                  if (special(top) && e.getRawSlots().stream().anyMatch(i->i<top.getSize())) e.setCancelled(true);
+              }
+          }
+          '''
+          for name,text in src.items():
+              dest=work/name
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              dest.write_text(text,encoding='utf-8')
+          patch=''.join(''.join(difflib.unified_diff(original.get(k,'').splitlines(True),src[k].splitlines(True),fromfile='a/'+k,tofile='b/'+k)) for k in src)
+          (work/'changes.diff').write_text(patch,encoding='utf-8')
+          with open(os.environ['GITHUB_ENV'],'a') as env:
+              print('BERMUDA_VERSION='+version,file=env)
+          PY
+      - name: Компиляция Java и проверка содержимого JAR
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/bermuda-project"
+          grep -F 'static final boolean TEST = false;' src/main/java/com/example/bermuda/BermudaPlugin.java
+          grep -Fx 'version: 1.3.0' src/main/resources/plugin.yml
+          gradle --no-daemon --console=plain clean build
+          file="build/libs/BermudaTriangle-${BERMUDA_VERSION}.jar"
+          jar tf "$file" > jar-contents.txt
+          grep -Fx 'plugin.yml' jar-contents.txt
+          grep -Fx 'config.yml' jar-contents.txt
+          grep -Fx 'com/example/bermuda/BermudaPlugin.class' jar-contents.txt
+          grep -Fx 'com/example/bermuda/EventEffects.class' jar-contents.txt
+      - name: Готовый плагин
+        uses: actions/upload-artifact@v4
+        with:
+          name: BermudaTriangle-${{ env.BERMUDA_VERSION }}
+          path: ${{ runner.temp }}/bermuda-project/build/libs/*.jar
+          if-no-files-found: error
+      - name: Копия исправленного проекта и список изменений
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sources-${{ env.BERMUDA_VERSION }}
+          path: |
+            ${{ runner.temp }}/bermuda-project/src
+            ${{ runner.temp }}/bermuda-project/build.gradle
+            ${{ runner.temp }}/bermuda-project/settings.gradle
+            ${{ runner.temp }}/bermuda-project/changes.diff
+          if-no-files-found: error
