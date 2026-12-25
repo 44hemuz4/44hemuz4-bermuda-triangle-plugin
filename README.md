@@ -10,15 +10,17 @@
 - Java 25+
 - Gradle 9.2.1 (только для сборки)
 
-## Сборка
+## Установка
+
+1. Скачайте готовый jar: [BermudaTriangle-1.4.0.jar](https://github.com/44hemuz4/44hemuz4-bermuda-triangle-plugin/releases/latest/download/BermudaTriangle-1.4.0.jar)
+2. Положите его в папку `plugins/` вашего сервера Paper.
+3. Перезапустите сервер.
+
+## Сборка из исходников
 
 1. Установите JDK 25+ и Gradle 9.2.1.
-2. Распакуйте архив, в папке проекта выполните: `gradle build`
+2. Выполните в папке проекта: `gradle build`
 3. Готовый jar: `build/libs/BermudaTriangle-1.4.0.jar`
-4. Скопируйте jar в `plugins/` и перезапустите сервер.
-
-Если Gradle не найдёт артефакт `paper-api:26.3.build.+`, проверьте доступность
-репозитория papermc. Остальной код от этого не меняется.
 
 ## Команды
 
