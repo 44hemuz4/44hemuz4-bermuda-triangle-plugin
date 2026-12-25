@@ -1,4 +1,4 @@
-# BermudaTriangle v1.2.0
+# BermudaTriangle v
 
 Плагин для Paper: еженедельное событие "Бермудский треугольник" на карте Earth24k.
 Во время события в зоне треугольника идут аномалии: туман, эффекты, молнии,
@@ -8,7 +8,7 @@
 
 1. Установите JDK 21+ и Gradle.
 2. Распакуйте архив, в папке проекта выполните: `gradle build`
-3. Готовый jar: `build/libs/BermudaTriangle-1.2.0.jar`
+3. Готовый jar: `build/libs/BermudaTriangle-.jar`
 4. Скопируйте jar в `plugins/` и перезапустите сервер.
 
 Если Gradle не найдёт артефакт `paper-api:1.21.4-R0.1-SNAPSHOT`, подставьте
