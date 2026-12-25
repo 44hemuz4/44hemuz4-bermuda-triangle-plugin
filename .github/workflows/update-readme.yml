@@ -19,10 +19,13 @@ jobs:
       - name: Обновить версию в README
         run: |
           VERSION=$(grep -oP 'version\s*=\s*"\K[^"]+' build.gradle | head -1)
-          sed -i "s/BermudaTriangle v[0-9][0-9.]*/BermudaTriangle v$VERSION/" README.md
-          sed -i "s/BermudaTriangle-[0-9][0-9.]*\.jar/BermudaTriangle-$VERSION.jar/" README.md
-          # добавить строку «обновлено: дата» — по желанию:
-          sed -i "s|<!--updated-->|Обновлено: $(date +'%d.%m.%Y')|" README.md
+          echo "Найденная версия: $VERSION"
+          # заголовок
+          sed -i -E "s/BermudaTriangle v[0-9]+\.[0-9]+\.[0-9]+/BermudaTriangle v$VERSION/g" README.md
+          # имя jar
+          sed -i -E "s/BermudaTriangle-[0-9]+\.[0-9]+\.[0-9]+\.jar/BermudaTriangle-$VERSION.jar/g" README.md
+          # все остальные упоминания vX.Y.Z и голых номеров 1.2.0
+          sed -i -E "/paper-api/! s/[0-9]+\.[0-9]+\.[0-9]+/$VERSION/g" README.md
 
       - name: Закоммитить изменения
         uses: stefanzweifel/git-auto-commit-action@v5
