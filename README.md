@@ -1,3 +1,4 @@
+<img width="2048" height="1073" alt="et_preview_url (2)" src="https://github.com/user-attachments/assets/0943460b-2b8f-45d2-9416-943e25f10cab" />
 # BermudaTriangle — полное описание настроек и возможностей
 
 ## Что это за плагин
