@@ -134,7 +134,9 @@ BermudaTriangle — плагин для Paper, который превращае
 
 ## Требования
 
-- Paper 26.3
+- Ядро: Paper (или форки: Purpur, Pufferfish). Spigot и CraftBukkit не поддерживаются —
+  плагин использует Paper API.
+- Folia не поддерживается.
 - Java 25+
 - Gradle 9.2.1 (только для сборки)
 
