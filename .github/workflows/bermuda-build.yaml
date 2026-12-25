@@ -1,4 +1,4 @@
-name: BermudaTriangle 1.3.0 — LIVE Paper 26.3
+name: BermudaTriangle 1.4.0 — LIVE Paper 26.3
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
           work=Path(os.environ['RUNNER_TEMP'])/'bermuda-project'
           work.mkdir(exist_ok=False)
           live=True
-          version='1.3.0'
+          version='1.4.0'
           print('BermudaTriangle',version)
           base='src/main/java/com/example/bermuda/'
           res='src/main/resources/'
@@ -485,6 +485,520 @@ jobs:
               }
           }
           '''
+          # 1.4.0 — расширение проекта после применения патчей 1.3.0.
+          fx=base+'EventEffects.java'
+          edit(main,'    private EventEffects effects;', '''    private Abyss abyss;
+              Abyss abyss() { return abyss; }
+              private EventEffects effects;''')
+          edit(main,'        effects.scanLoaded();','''        effects.scanLoaded();
+                  abyss=new Abyss(this);
+                  getServer().getPluginManager().registerEvents(abyss,this);''')
+          edit(main,'        weeklyScheduler.shutdown();\n        waveManager.shutdown();','''        abyss.reload();
+                  weeklyScheduler.shutdown();
+                  waveManager.shutdown();''')
+          edit(main,'        if (effects != null) effects.finish();','''        if (abyss != null) abyss.disable();
+                  if (effects != null) effects.finish();''')
+          edit(wave,'        plugin.effects().start(zone);','''        plugin.effects().start(zone);
+                  plugin.abyss().begin(durationMinutes);''')
+          edit(wave,'        plugin.effects().finish();','''        plugin.abyss().end();
+                  plugin.effects().finish();''')
+          edit(wave,'        spawnLootChests(w);','''        plugin.abyss().wave(w);
+                  spawnLootChests(w);''')
+          edit(wave,'fillChest(chest.getBlockInventory());','''plugin.abyss().fill(chest.getBlockInventory());
+                          plugin.abyss().watch(b);''')
+          section(wave,'    private void fillChest(', '    private double[] randomPointInTriangle(', '    // Таблица наград находится в Treasure.java и abyss.yml.')
+          edit(wave,'                PotionEffectType.BLINDNESS,\n                PotionEffectType.DARKNESS,\n','')
+          edit(wave,'        p.sendTitle("§8☠ §9" + title, "", 10, 60, 20);','        p.sendActionBar("§8☠ §9" + title);')
+          edit(wave,'        p.playSound(p.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 1.0f, 0.7f);','        p.playSound(p.getLocation(), "minecraft:ambient.underwater.loop.additions.rare", 0.55f, 0.75f);')
+          edit(wave,'        p.sendActionBar("§7Вы потеряли предметов: " + lost.values().stream().mapToInt(Integer::intValue).sum());','')
+          edit(fx,'    private boolean marked(Block b) {','''    boolean current(Chest chest) {
+                  return session!=null && stamp(chest.getBlock(),session).equals(chest.getPersistentDataContainer().get(tag,PersistentDataType.STRING));
+              }
+              private boolean marked(Block b) {''')
+          edit(fx,'if (id.equals(session)) { keep.add(value); continue; }','if (id.equals(session)) { keep.add(value); plugin.abyss().watch(b); continue; }')
+          section(res+'config.yml','  items:','weekly:', '  # С версии 1.4.0 награды берутся из abyss.yml. Секция loot.items больше не используется.')
+          src[res+'abyss.yml']='''# BermudaTriangle 1.4.0 — новые настройки. Применить вне события: /bermuda reload
+          # Старый config.yml сохраняет мир, расписание, число сундуков, компас и аномалии.
+          # Эффект обзора только во время события: DARKNESS, BLINDNESS или OFF.
+          vision: DARKNESS
+          beams:
+            enabled: true
+            # Высота над уровнем моря, минимум 16 блоков над самим сундуком.
+            above-sea: 72
+          scares:
+            enabled: true
+            # Первый скример через 2–9 мин. Повторять через 10–18 мин, минимум 10.
+            first-min: 2
+            first-max: 9
+            repeat-min: 10
+            repeat-max: 18
+            volume: 0.8
+          pirates:
+            # Один бросок на весь ивент. 1.0 = всегда, 0.0 = никогда.
+            chance: 0.35
+            lifetime-seconds: 180
+          treasure:
+            # Верхняя граница всегда 4. Каждый сундук содержит одну крупную партию ресурсов.
+            min-types: 3
+            # Независимые вероятности на сундук. Особые награды входят в лимит, а не сверх него.
+            armor-chance: 0.12
+            netherite-share: 0.30
+            enchanted-apple-chance: 0.22
+            apple-min: 16
+            apple-max: 20
+            # Формат: материал: [минимум, максимум, относительный вес].
+            # Первая группа: один обязательный вид. Количество 16–64.
+            riches:
+              DIAMOND: [16, 32, 36]
+              EMERALD: [24, 64, 22]
+              GOLD_INGOT: [32, 64, 19]
+              IRON_INGOT: [48, 64, 13]
+              EXPERIENCE_BOTTLE: [32, 64, 10]
+            # До одной большой партии нестакуемых вещей на сундук (16–20 ячеек).
+            # Для снижения количества, например, тотемов достаточно изменить [16, 18, 2] на [2, 3, 2].
+            extras:
+              TOTEM_OF_UNDYING: [16, 18, 2]
+              TRIDENT: [16, 20, 3]
+              HEART_OF_THE_SEA: [16, 20, 4]
+              NAUTILUS_SHELL: [16, 32, 10]
+              PRISMARINE_CRYSTALS: [32, 64, 5]
+              BOOK: [16, 32, 4]
+              SADDLE: [16, 18, 2]
+              NAME_TAG: [16, 24, 5]
+              SPYGLASS: [16, 18, 2]
+              COMPASS: [16, 24, 2]
+              MAP: [16, 24, 2]
+              GOLDEN_APPLE: [16, 24, 12]
+              AMETHYST_SHARD: [32, 64, 4]
+              ENDER_PEARL: [16, 16, 6]
+              LAPIS_LAZULI: [32, 64, 5]
+          '''
+          src[base+'Treasure.java']='''package com.example.bermuda;
+          
+          import java.util.*;
+          import org.bukkit.Material;
+          import org.bukkit.NamespacedKey;
+          import org.bukkit.configuration.file.YamlConfiguration;
+          import org.bukkit.enchantments.Enchantment;
+          import org.bukkit.entity.Player;
+          import org.bukkit.inventory.Inventory;
+          import org.bukkit.inventory.ItemStack;
+          import org.bukkit.persistence.PersistentDataType;
+          import org.bukkit.potion.PotionEffect;
+          import org.bukkit.potion.PotionEffectType;
+          import net.kyori.adventure.text.Component;
+          import net.kyori.adventure.text.format.NamedTextColor;
+          import net.kyori.adventure.text.format.TextDecoration;
+          
+          final class Treasure {
+              private record Reward(Material material,int low,int high,int weight) {}
+              private final Random rng=new Random();
+              private final NamespacedKey relic;
+              private final List<Reward> riches=new ArrayList<>(), extras=new ArrayList<>();
+              private final int minTypes, appleMin, appleMax;
+              private final double armor, netherite, apples;
+              private static final String[] PARTS={"HELMET","CHESTPLATE","LEGGINGS","BOOTS"};
+              private static final String[] POWER={"Жабры бездны • Подводное дыхание","Панцирь глубин • Сопротивление I","Прилив • Грация дельфина","Шаг шторма • Скорость II"};
+              private static final PotionEffectType[] EFFECTS={PotionEffectType.WATER_BREATHING,PotionEffectType.RESISTANCE,PotionEffectType.DOLPHINS_GRACE,PotionEffectType.SPEED};
+              Treasure(BermudaPlugin plugin,YamlConfiguration y) {
+                  relic=new NamespacedKey(plugin,"cthulhu_piece_v1");
+                  minTypes=Math.clamp(y.getInt("treasure.min-types",3),3,4);
+                  armor=y.getDouble("treasure.armor-chance",0.12);
+                  netherite=y.getDouble("treasure.netherite-share",0.30);
+                  apples=y.getDouble("treasure.enchanted-apple-chance",0.22);
+                  appleMin=Math.clamp(y.getInt("treasure.apple-min",16),1,64);
+                  appleMax=Math.clamp(y.getInt("treasure.apple-max",20),appleMin,64);
+                  Set<Material> seen=EnumSet.of(Material.ENCHANTED_GOLDEN_APPLE);
+                  read(y,"riches",riches,seen); read(y,"extras",extras,seen);
+                  if (riches.isEmpty() || extras.stream().filter(r->slotsFor(r)<=2).count()<3) throw new IllegalArgumentException("abyss.yml: нужны хотя бы 1 вид riches и 3 разных extras, занимающие не более двух ячеек каждый");
+              }
+              private static int slotsFor(Reward r) {
+                  int n=Math.max(1,r.material().getMaxStackSize());
+                  return (r.high()+n-1)/n;
+              }
+              private void read(YamlConfiguration y,String group,List<Reward> table,Set<Material> seen) {
+                  var s=y.getConfigurationSection("treasure."+group);
+                  if (s==null) throw new IllegalArgumentException("abyss.yml: отсутствует treasure."+group);
+                  for (String name:s.getKeys(false)) {
+                      Material m=Material.matchMaterial(name);
+                      List<Integer> a=s.getIntegerList(name);
+                      if (m==null || !m.isItem() || m.isAir() || a.size()!=3 || !seen.add(m) || a.get(0)<1 || a.get(1)<a.get(0) || a.get(2)<1 || a.get(2)>10000 || a.get(1)>Math.min(64,20*m.getMaxStackSize()) || (group.equals("riches") && (a.get(0)<16 || a.get(1)>m.getMaxStackSize())))
+                          throw new IllegalArgumentException("Проверь награду "+name+" в abyss.yml");
+                      table.add(new Reward(m,a.get(0),a.get(1),a.get(2)));
+                  }
+              }
+              private Reward choose(List<Reward> list) {
+                  int r=rng.nextInt(list.stream().mapToInt(Reward::weight).sum());
+                  for (Reward entry:list) if ((r-=entry.weight())<0) return entry;
+                  throw new IllegalStateException("Таблица наград пуста");
+              }
+              private void add(List<ItemStack> items,Reward r) {
+                  int n=rng.nextInt(r.low(),r.high()+1);
+                  while (n>0) {
+                      int amount=Math.min(n,r.material().getMaxStackSize());
+                      items.add(new ItemStack(r.material(),amount)); n-=amount;
+                  }
+              }
+              void fill(Inventory inv) {
+                  int count=rng.nextInt(minTypes,5);
+                  List<ItemStack> loot=new ArrayList<>();
+                  add(loot,choose(riches)); count--;
+                  if (rng.nextDouble()<armor) { loot.add(armor()); count--; }
+                  if (rng.nextDouble()<apples) { loot.add(new ItemStack(Material.ENCHANTED_GOLDEN_APPLE,rng.nextInt(appleMin,appleMax+1))); count--; }
+                  List<Reward> pool=new ArrayList<>(extras);
+                  // 1 ячейка основной награды + 20 большой партии + 2×2 = не более 25 из 27.
+                  while (count-->0) {
+                      Reward r=choose(pool); add(loot,r); pool.remove(r);
+                      if (slotsFor(r)>2) pool.removeIf(other->slotsFor(other)>2);
+                  }
+                  if (loot.size()>inv.getSize()) throw new IllegalStateException("Недостаточно ячеек для лута");
+                  List<Integer> slots=new ArrayList<>();
+                  for (int i=0;i<inv.getSize();i++) slots.add(i);
+                  Collections.shuffle(slots,rng);
+                  for (int i=0;i<loot.size();i++) inv.setItem(slots.get(i),loot.get(i));
+              }
+              private ItemStack armor() {
+                  int i=rng.nextInt(4);
+                  boolean ancient=rng.nextDouble()<netherite;
+                  ItemStack item=new ItemStack(Material.valueOf((ancient?"NETHERITE_":"DIAMOND_")+PARTS[i]));
+                  var meta=item.getItemMeta();
+                  meta.displayName(Component.text("Древняя броня Ктулху",NamedTextColor.DARK_AQUA).decorate(TextDecoration.BOLD).decoration(TextDecoration.ITALIC,false));
+                  meta.lore(List.of(Component.text(POWER[i],NamedTextColor.AQUA),Component.text("Сила пробуждается в воде",NamedTextColor.GRAY),Component.text(ancient?"Реликвия бездны • Незерит":"Реликвия глубин • Алмаз",NamedTextColor.LIGHT_PURPLE)));
+                  meta.getPersistentDataContainer().set(relic,PersistentDataType.INTEGER,i);
+                  meta.addEnchant(Enchantment.PROTECTION,4,true);
+                  meta.addEnchant(Enchantment.UNBREAKING,3,true);
+                  item.setItemMeta(meta);
+                  return item;
+              }
+              void powers(Player p) {
+                  if (p.isDead() || !p.isInWater() || p.getGameMode()==org.bukkit.GameMode.SPECTATOR) return;
+                  var inv=p.getInventory();
+                  ItemStack[] worn={inv.getHelmet(),inv.getChestplate(),inv.getLeggings(),inv.getBoots()};
+                  for (int i=0;i<worn.length;i++) {
+                      ItemStack item=worn[i];
+                      if (item==null || !item.hasItemMeta() || !item.getType().name().endsWith("_"+PARTS[i])) continue;
+                      if (!Integer.valueOf(i).equals(item.getItemMeta().getPersistentDataContainer().get(relic,PersistentDataType.INTEGER))) continue;
+                      int level=i==3?1:0;
+                      var prior=p.getPotionEffect(EFFECTS[i]);
+                      if (prior!=null && (prior.getAmplifier()>level || (prior.getAmplifier()==level && (prior.isInfinite() || prior.getDuration()>30)))) continue;
+                      p.addPotionEffect(new PotionEffect(EFFECTS[i],50,level,true,false,true));
+                  }
+              }
+          }
+          '''
+          src[base+'Abyss.java']='''package com.example.bermuda;
+          
+          import java.io.File;
+          import java.util.*;
+          import org.bukkit.*;
+          import org.bukkit.block.Block;
+          import org.bukkit.block.Chest;
+          import org.bukkit.configuration.file.YamlConfiguration;
+          import org.bukkit.entity.*;
+          import org.bukkit.event.EventHandler;
+          import org.bukkit.event.EventPriority;
+          import org.bukkit.event.Listener;
+          import org.bukkit.event.entity.PlayerDeathEvent;
+          import org.bukkit.event.player.*;
+          import org.bukkit.event.world.ChunkUnloadEvent;
+          import org.bukkit.inventory.Inventory;
+          import org.bukkit.inventory.ItemStack;
+          import org.bukkit.persistence.PersistentDataType;
+          import org.bukkit.potion.PotionEffect;
+          import org.bukkit.potion.PotionEffectType;
+          import org.bukkit.scheduler.BukkitTask;
+          import org.joml.Matrix4f;
+          import net.kyori.adventure.text.Component;
+          import net.kyori.adventure.text.format.NamedTextColor;
+          
+          final class Abyss implements Listener {
+              private final BermudaPlugin plugin;
+              private final Random rng=new Random();
+              private final NamespacedKey cooldown;
+              private final BukkitTask pulse;
+              private final Set<UUID> inside=new HashSet<>();
+              private final Map<UUID,Long> scares=new HashMap<>();
+              private final Map<UUID,Long> notices=new HashMap<>();
+              private record Spot(UUID world,int x,int y,int z) {}
+              private record Ray(BlockDisplay core,BlockDisplay halo) {
+                  void remove() { core.remove(); halo.remove(); }
+                  boolean valid() { return core.isValid() && halo.isValid(); }
+              }
+              private final Map<Spot,Ray> rays=new HashMap<>();
+              private final List<Drowned> crew=new ArrayList<>();
+              private Treasure rewards;
+              private YamlConfiguration cfg;
+              private PotionEffectType vision;
+              private boolean active;
+              private int step, waveIndex, pirateWave;
+              private long dismissAt;
+          
+              Abyss(BermudaPlugin plugin) {
+                  this.plugin=plugin;
+                  cooldown=new NamespacedKey(plugin,"next_scare_after");
+                  reload();
+                  pulse=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1L,5L);
+              }
+              void reload() {
+                  File f=new File(plugin.getDataFolder(),"abyss.yml");
+                  if (!f.exists()) plugin.saveResource("abyss.yml",false);
+                  var next=new YamlConfiguration();
+                  try { next.load(f); } catch (Exception ex) { throw new IllegalArgumentException("abyss.yml: "+ex.getMessage(),ex); }
+                  Treasure table=new Treasure(plugin,next);
+                  PotionEffectType visual=switch (next.getString("vision","DARKNESS").toUpperCase(Locale.ROOT)) {
+                      case "DARKNESS" -> PotionEffectType.DARKNESS;
+                      case "BLINDNESS" -> PotionEffectType.BLINDNESS;
+                      case "OFF", "FALSE" -> null;
+                      default -> throw new IllegalArgumentException("vision: DARKNESS, BLINDNESS или OFF");
+                  };
+                  cfg=next; rewards=table; vision=visual;
+              }
+              void fill(Inventory inv) { rewards.fill(inv); }
+              void begin(int minutes) {
+                  active=true;
+                  waveIndex=0;
+                  int interval=Math.max(30,plugin.getConfig().getInt("wave.interval-seconds",300));
+                  int count=(int)Math.clamp((Math.max(1,minutes)*60L+interval-1)/interval,1L,100000L);
+                  pirateWave=rng.nextDouble()<cfg.getDouble("pirates.chance",0.35) ? rng.nextInt(1,count+1) : -1;
+                  long now=System.currentTimeMillis();
+                  for (Player p:Bukkit.getOnlinePlayers()) track(p,now,true);
+              }
+              void end() {
+                  active=false;
+                  for (UUID id:new HashSet<>(inside)) {
+                      Player p=Bukkit.getPlayer(id);
+                      if (p!=null) leave(p,false);
+                  }
+                  inside.clear(); notices.clear(); scares.clear();
+                  for (Ray ray:rays.values()) if (ray!=null) ray.remove();
+                  rays.clear(); dismiss();
+              }
+              void disable() { pulse.cancel(); end(); }
+              private void tick() {
+                  boolean second=(step++%4)==0;
+                  if (!active && !second) return;
+                  long now=System.currentTimeMillis();
+                  for (Player p:Bukkit.getOnlinePlayers()) {
+                      if (second) rewards.powers(p);
+                      if (active) track(p,now,second);
+                  }
+                  if (active) {
+                      updateRays();
+                      if (!crew.isEmpty() && now>=dismissAt) dismiss();
+                  }
+              }
+              private boolean eligible(Player p,Location l) {
+                  return active && !p.isDead() && p.getGameMode()!=GameMode.SPECTATOR && l.getWorld()!=null
+                      && l.getWorld().getName().equals(plugin.getConfig().getString("world","world"))
+                      && plugin.getZone().contains(l.getX(),l.getZ());
+              }
+              private void track(Player p,long now,boolean second) {
+                  UUID id=p.getUniqueId();
+                  if (!eligible(p,p.getLocation())) { leave(p,true); return; }
+                  boolean entered=inside.add(id);
+                  if (entered) {
+                      p.sendMessage("§3☠ §fВы вошли в проклятый Бермудский треугольник.");
+                      p.sendTitle("§3☠ Бермудский треугольник","§7Вы вошли в проклятые воды",5,46,10);
+                      notices.put(id,now+4000);
+                      long limit=p.getPersistentDataContainer().getOrDefault(cooldown,PersistentDataType.LONG,0L);
+                      scares.computeIfAbsent(id,k->Math.max(limit,now+delay(true)));
+                  }
+                  if ((second || entered) && vision!=null && !p.hasPotionEffect(vision)) {
+                      p.sendPotionEffectChange(p,new PotionEffect(vision,120,0,true,false,false));
+                  }
+                  if (cfg.getBoolean("scares.enabled",true) && now>=scares.getOrDefault(id,Long.MAX_VALUE) && now>=notices.getOrDefault(id,0L)) {
+                      long next=now+delay(false);
+                      scares.put(id,next);
+                      p.getPersistentDataContainer().set(cooldown,PersistentDataType.LONG,next);
+                      scare(p);
+                  }
+              }
+              private long delay(boolean first) {
+                  String key=first?"scares.first-":"scares.repeat-";
+                  int lo=Math.clamp(cfg.getInt(key+"min",first?2:10),first?1:10,1440);
+                  int hi=Math.clamp(cfg.getInt(key+"max",first?9:18),lo,1440);
+                  return rng.nextLong(lo*60000L,hi*60000L+1L);
+              }
+              private void leave(Player p,boolean notify) {
+                  UUID id=p.getUniqueId();
+                  if (!inside.remove(id)) return;
+                  notices.remove(id);
+                  if (vision!=null && p.isOnline()) {
+                      PotionEffect actual=p.getPotionEffect(vision);
+                      if (actual==null) p.sendPotionEffectChangeRemove(p,vision);
+                      else p.sendPotionEffectChange(p,actual);
+                  }
+                  if (notify && p.isOnline() && !p.isDead()) {
+                      p.sendTitle("§bОткрытое море","§7Вы покинули проклятый Бермудский треугольник",5,42,10);
+                      p.sendMessage("§b⚓ §fВы вышли из проклятого Бермудского треугольника.");
+                  }
+              }
+              @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+              public void move(PlayerMoveEvent e) {
+                  if (!active || e.getTo()==null) return;
+                  Location a=e.getFrom(), b=e.getTo();
+                  if (a.getX()==b.getX() && a.getZ()==b.getZ()) return;
+                  Player p=e.getPlayer();
+                  if (eligible(p,b)!=inside.contains(p.getUniqueId())) checkNextTick(p);
+              }
+              private void checkNextTick(Player p) {
+                  Bukkit.getScheduler().runTask(plugin,()->{ if (active && p.isOnline()) track(p,System.currentTimeMillis(),true); });
+              }
+              @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+              public void teleport(PlayerTeleportEvent e) { if (active) checkNextTick(e.getPlayer()); }
+              @EventHandler public void quit(PlayerQuitEvent e) { leave(e.getPlayer(),false); }
+              @EventHandler public void death(PlayerDeathEvent e) { leave(e.getEntity(),false); }
+              @EventHandler public void join(PlayerJoinEvent e) { if (active) checkNextTick(e.getPlayer()); }
+              @EventHandler public void respawn(PlayerRespawnEvent e) { if (active) checkNextTick(e.getPlayer()); }
+              @EventHandler public void world(PlayerChangedWorldEvent e) {
+                  Player p=e.getPlayer();
+                  leave(p,true);
+                  if (active) checkNextTick(p);
+              }
+              private void scare(Player p) {
+                  float volume=(float)Math.clamp(cfg.getDouble("scares.volume",0.8),0.0,1.0);
+                  var eye=p.getEyeLocation();
+                  var behind=eye.clone().subtract(eye.getDirection().multiply(1.5));
+                  switch (rng.nextInt(3)) {
+                      case 0 -> {
+                          p.playSound(eye,"minecraft:entity.elder_guardian.curse",volume,0.87f);
+                          p.spawnParticle(Particle.ELDER_GUARDIAN,eye,1,0.0,0.0,0.0,0.0);
+                          p.sendTitle("§3☠","§7Оно тебя заметило",0,14,8);
+                      }
+                      case 1 -> {
+                          p.playSound(behind,"minecraft:entity.drowned.ambient_water",volume,0.6f);
+                          p.sendTitle("§4ОБЕРНИСЬ","§8Кто-то дышит за спиной",0,13,10);
+                          p.spawnParticle(Particle.SQUID_INK,eye.clone().add(eye.getDirection()),18,0.38,0.28,0.2,0.04);
+                      }
+                      default -> {
+                          p.playSound(eye,"minecraft:entity.warden.sonic_boom",volume*0.75f,0.7f);
+                          p.sendTitle("§f☠","§3Из глубины тянутся руки…",0,16,9);
+                          p.spawnParticle(Particle.SOUL,eye.clone().add(eye.getDirection()),15,0.5,0.4,0.25,0.02);
+                      }
+                  }
+              }
+          
+              // Сущности только для отрисовки: не заменяют воду и не дают эффектов настоящего маяка.
+              void watch(Block b) {
+                  if (!active || !cfg.getBoolean("beams.enabled",true)) return;
+                  Spot s=new Spot(b.getWorld().getUID(),b.getX(),b.getY(),b.getZ());
+                  rays.putIfAbsent(s,null);
+              }
+              private BlockDisplay column(Location at,float width,float height,Material m) {
+                  return at.getWorld().spawn(at,BlockDisplay.class,d->{
+                      d.setPersistent(false); d.setInvulnerable(true); d.setGravity(false);
+                      d.setBlock(m.createBlockData());
+                      d.setBrightness(new Display.Brightness(15,15));
+                      d.setViewRange(4f); d.setShadowRadius(0f); d.setShadowStrength(0f);
+                      d.setTransformationMatrix(new Matrix4f().translation(-width/2f,0f,-width/2f).scale(width,height,width));
+                  });
+              }
+              private Ray create(Block b) {
+                  World w=b.getWorld();
+                  Location start=b.getLocation().add(0.5,0.90,0.5);
+                  int sky=w.getSeaLevel()+Math.clamp(cfg.getInt("beams.above-sea",72),0,256);
+                  float length=(float)Math.max(1,Math.min(w.getMaxHeight()-1,Math.max(sky,b.getY()+17))-start.getY());
+                  BlockDisplay core=column(start,0.155f,length,Material.WHITE_CONCRETE);
+                  try { return new Ray(core,column(start,0.32f,length,Material.WHITE_STAINED_GLASS)); }
+                  catch (RuntimeException e) { core.remove(); throw e; }
+              }
+              private void updateRays() {
+                  var it=rays.entrySet().iterator();
+                  while (it.hasNext()) {
+                      var entry=it.next(); Spot s=entry.getKey(); Ray old=entry.getValue();
+                      World w=Bukkit.getWorld(s.world());
+                      if (w!=null && w.isChunkLoaded(s.x()>>4,s.z()>>4)) {
+                          Block b=w.getBlockAt(s.x(),s.y(),s.z());
+                          if (b.getType()==Material.CHEST && b.getState(false) instanceof Chest chest && plugin.effects().current(chest) && !chest.getBlockInventory().isEmpty()) {
+                              if (old==null || !old.valid()) {
+                                  if (old!=null) old.remove();
+                                  try { entry.setValue(create(b)); }
+                                  catch (RuntimeException ex) { plugin.getLogger().warning("Не удалось создать луч: "+ex.getMessage()); it.remove(); }
+                              }
+                              continue;
+                          }
+                      }
+                      if (old!=null) old.remove();
+                      it.remove();
+                  }
+              }
+              @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+              public void unload(ChunkUnloadEvent e) {
+                  Chunk c=e.getChunk();
+                  rays.entrySet().removeIf(entry->{
+                      Spot s=entry.getKey();
+                      if ((s.x()>>4)!=c.getX() || (s.z()>>4)!=c.getZ() || !s.world().equals(c.getWorld().getUID())) return false;
+                      if (entry.getValue()!=null) entry.getValue().remove();
+                      return true;
+                  });
+              }
+          
+              void wave(World w) {
+                  if (!active || ++waveIndex!=pirateWave || w.getDifficulty()==Difficulty.PEACEFUL) return;
+                  List<Player> candidates=new ArrayList<>();
+                  for (Player p:w.getPlayers()) {
+                      if (!eligible(p,p.getLocation())) continue;
+                      if (p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE) candidates.add(p);
+                  }
+                  Collections.shuffle(candidates,rng);
+                  for (Player p:candidates) {
+                      if (ambush(p)) return;
+                  }
+              }
+              private boolean ambush(Player p) {
+                  Location origin=p.getLocation(); World w=p.getWorld();
+                  int wanted=rng.nextInt(1,6);
+                  double phase=rng.nextDouble()*Math.PI*2;
+                  Set<Long> used=new HashSet<>();
+                  for (int i=0;i<wanted;i++) {
+                      for (int t=0;t<10;t++) {
+                          double a=phase+2*Math.PI*i/wanted+(rng.nextDouble()-0.5)*0.88;
+                          double r=4+rng.nextDouble()*4;
+                          int x=(int)Math.floor(origin.getX()+r*Math.cos(a));
+                          int z=(int)Math.floor(origin.getZ()+r*Math.sin(a));
+                          if (!w.isChunkLoaded(x>>4,z>>4) || !plugin.getZone().contains(x+0.5,z+0.5)) continue;
+                          long cell=((long)x<<32) ^ (z&0xffffffffL);
+                          if (!used.add(cell)) continue;
+                          int y=Math.min(w.getMaxHeight()-2,origin.getBlockY()+1);
+                          int floor=Math.max(w.getMinHeight(),origin.getBlockY()-9);
+                          while (y>=floor && (w.getBlockAt(x,y,z).getType()!=Material.WATER || w.getBlockAt(x,y+1,z).getType()!=Material.WATER)) y--;
+                          if (y<floor) continue;
+                          Location point=new Location(w,x+0.5,y,z+0.5);
+                          if (!w.getWorldBorder().isInside(point)) continue;
+                          Material weapon=switch(rng.nextInt(3)) { case 0 -> Material.GOLDEN_SWORD; case 1 -> Material.GOLDEN_AXE; default -> Material.TRIDENT; };
+                          Drowned d=w.spawn(point,Drowned.class,mob->{
+                              mob.setPersistent(false); mob.setAdult(); mob.setCanPickupItems(false);
+                              mob.customName(Component.text("Пират-утопленник",NamedTextColor.GOLD)); mob.setCustomNameVisible(true);
+                              var eq=mob.getEquipment();
+                              eq.setItemInMainHand(new ItemStack(weapon)); eq.setItemInMainHandDropChance(0f);
+                              eq.setItemInOffHand(new ItemStack(Material.AIR));
+                          });
+                          if (!d.isValid()) continue;
+                          crew.add(d); d.setTarget(p); break;
+                      }
+                  }
+                  if (crew.isEmpty()) return false;
+                  int ttl=Math.clamp(cfg.getInt("pirates.lifetime-seconds",180),10,1800);
+                  dismissAt=System.currentTimeMillis()+ttl*1000L;
+                  notices.put(p.getUniqueId(),System.currentTimeMillis()+5000);
+                  p.sendTitle("§4☠","§cвас окружают мертвецы",3,58,14);
+                  p.sendMessage("§4☠ §cвас окружают мертвецы");
+                  p.playSound(origin,"minecraft:entity.zombie.converted_to_drowned",0.8f,0.6f);
+                  return true;
+              }
+              private void dismiss() {
+                  for (Drowned d:crew) if (d.isValid()) d.remove();
+                  crew.clear();
+              }
+          }
+          '''
+          # Проверить основные инварианты стандартных наград до компиляции.
+          import re
+          rows=re.findall(r'^    ([A-Z_]+): \[(\d+), (\d+), (\d+)\]$',src[res+'abyss.yml'],re.M)
+          assert len(rows)==20 and len({row[0] for row in rows})==20, 'Проверьте таблицы abyss.yml'
+          assert all(16<=int(lo)<=int(hi)<=64 and int(weight)>0 for _,lo,hi,weight in rows)
+          assert 'plugin.abyss().fill(' in src[wave] and 'plugin.abyss().wave(w);' in src[wave]
+          assert 'private void fillChest(' not in src[wave]
           for name,text in src.items():
               dest=work/name
               dest.parent.mkdir(parents=True,exist_ok=True)
@@ -500,7 +1014,7 @@ jobs:
           set -eu
           cd "$RUNNER_TEMP/bermuda-project"
           grep -F 'static final boolean TEST = false;' src/main/java/com/example/bermuda/BermudaPlugin.java
-          grep -Fx 'version: 1.3.0' src/main/resources/plugin.yml
+          grep -Fx 'version: 1.4.0' src/main/resources/plugin.yml
           gradle --no-daemon --console=plain clean build
           file="build/libs/BermudaTriangle-${BERMUDA_VERSION}.jar"
           jar tf "$file" > jar-contents.txt
@@ -508,6 +1022,9 @@ jobs:
           grep -Fx 'config.yml' jar-contents.txt
           grep -Fx 'com/example/bermuda/BermudaPlugin.class' jar-contents.txt
           grep -Fx 'com/example/bermuda/EventEffects.class' jar-contents.txt
+          grep -Fx 'com/example/bermuda/Abyss.class' jar-contents.txt
+          grep -Fx 'com/example/bermuda/Treasure.class' jar-contents.txt
+          grep -Fx 'abyss.yml' jar-contents.txt
       - name: Готовый плагин
         uses: actions/upload-artifact@v4
         with:
